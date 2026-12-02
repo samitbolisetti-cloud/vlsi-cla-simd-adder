@@ -1,0 +1,94 @@
+** Q5: DFFX (the C0 register: DFF with 2x output inverter). Copy of tb_dff.cir with DFF -> DFFX (schematic, cells.sp).
+**
+** Testbench 1/2: TSPC D flip-flop - functionality and clock-to-Q delay
+** 180 nm, VDD = 1.8 V, CLK = 500 MHz (2 ns period), 50 ps edges
+** Q drives the spec's 20λ/10λ load inverter
+
+.include TSMC_180nm.txt
+.include cells.sp
+.param SUPPLY = 1.8
+.global gnd vdd
+
+VDD  vdd gnd {SUPPLY}
+
+** Clock: rising edges at 1, 3, 5, 7, 9, 11, 13 ns (high 1-2 ns, low 2-3 ns, ...)
+VCLK CLK gnd PULSE(0 1.8 1n 50p 50p 0.95n 2n)
+
+** Data: changes placed away from the clock edges, including short pulses that must be IGNORED
+**   t(ns)    D change           purpose
+**   1.5      0 -> 1   (CLK high)  must not reach Q until the edge at 3 ns
+**   4.2      1 -> 0   (CLK low)   short 0-pulse ...
+**   4.6      0 -> 1   (CLK low)   ... gone before the edge at 5 ns -> Q stays 1
+**   6.3      1 -> 0   (CLK low)   captured at 7 ns -> Q falls
+**   7.5      0 -> 1   (CLK high)  short 1-pulse while CLK high ...
+**   8.5      1 -> 0   (CLK low)   ... gone before the edge at 9 ns -> Q stays 0
+**   10.2     0 -> 1   (CLK low)   captured at 11 ns -> Q rises
+**   12.2     1 -> 0   (CLK low)   captured at 13 ns -> Q falls
+** Expected Q after edges at 1,3,5,7,9,11,13 ns :  0 1 1 0 0 1 0
+VD D gnd PWL(0 0  1.5n 0  1.55n 1.8  4.2n 1.8  4.25n 0  4.6n 0  4.65n 1.8
++            6.3n 1.8  6.35n 0  7.5n 0  7.55n 1.8  8.5n 1.8  8.55n 0
++            10.2n 0  10.25n 1.8  12.2n 1.8  12.25n 0)
+
+XDUT  D CLK Q  DFFX
+XLOAD Q Qb     INV         $ spec load inverter
+
+.tran 1p 14.5n
+
+.control
+set hcopypscolor = 1
+set color0 = white
+set color1 = black
+
+run
+
+** ---------------- functional check: Q just before the NEXT edge ----------------
+** (tests both the captured value and that Q holds for the whole cycle)
+meas tran Q_e3  FIND v(Q) AT=4.9n
+meas tran Q_e5  FIND v(Q) AT=6.9n
+meas tran Q_e7  FIND v(Q) AT=8.9n
+meas tran Q_e9  FIND v(Q) AT=10.9n
+meas tran Q_e11 FIND v(Q) AT=12.9n
+meas tran Q_e13 FIND v(Q) AT=14.4n
+echo
+echo "  edge(ns)  D at edge  expected Q   simulated Q (V)"
+echo "     3          1           1        $&Q_e3"
+echo "     5          1           1        $&Q_e5"
+echo "     7          0           0        $&Q_e7"
+echo "     9          0           0        $&Q_e9"
+echo "    11          1           1        $&Q_e11"
+echo "    13          0           0        $&Q_e13"
+echo
+** Q must not react to the short D pulses (edge-triggered, not transparent):
+meas tran Qmin_3to5 MIN v(Q) FROM=3.3n TO=5n     $ D 0-pulse at 4.2-4.6 ns: Q must stay high
+meas tran Qmax_7to9 MAX v(Q) FROM=7.3n TO=9n     $ D 1-pulse at 7.5-8.5 ns: Q must stay low
+echo
+
+** ---------------- clock-to-Q delay (CLK 50% -> Q 50%) ----------------
+meas tran tcq_LH1 TRIG v(CLK) VAL=0.9 RISE=2 TARG v(Q) VAL=0.9 TD=3n  RISE=1
+meas tran tcq_LH2 TRIG v(CLK) VAL=0.9 RISE=6 TARG v(Q) VAL=0.9 TD=11n RISE=1
+meas tran tcq_HL1 TRIG v(CLK) VAL=0.9 RISE=4 TARG v(Q) VAL=0.9 TD=7n  FALL=1
+meas tran tcq_HL2 TRIG v(CLK) VAL=0.9 RISE=7 TARG v(Q) VAL=0.9 TD=13n FALL=1
+let tcq_LH  = (tcq_LH1 + tcq_LH2)/2
+let tcq_HL  = (tcq_HL1 + tcq_HL2)/2
+let tcq_max = tcq_LH*(tcq_LH ge tcq_HL) + tcq_HL*(tcq_HL gt tcq_LH)
+print tcq_LH tcq_HL tcq_max
+
+** ---------------- output rise / fall time (10%-90%) ----------------
+meas tran tr_Q TRIG v(Q) VAL=0.18 TD=3n RISE=1 TARG v(Q) VAL=1.62 TD=3n RISE=1
+meas tran tf_Q TRIG v(Q) VAL=1.62 TD=7n FALL=1 TARG v(Q) VAL=0.18 TD=7n FALL=1
+
+** ---------------- average power over the run (after start-up) ----------------
+meas tran iavg AVG i(VDD) FROM=1n TO=14n
+let p_avg = -iavg*1.8
+print p_avg
+
+** ---------------- plots ----------------
+set curplottitle = "Samit-Bolisetti-2025102098-PartI-Q5-DFFX-schematic"
+plot v(CLK)+4 v(D)+2 v(Q)
+hardcopy fig_dffx_sch.eps v(CLK)+4 v(D)+2 v(Q)
+
+set curplottitle = "Samit-Bolisetti-2025102098-PartI-Q5-DFFX-schematic-internal-nodes"
+plot v(CLK)+6 v(xdut.X)+4 v(xdut.Y)+2 v(xdut.Z)
+hardcopy fig_dffx_sch_internal.eps v(CLK)+6 v(xdut.X)+4 v(xdut.Y)+2 v(xdut.Z)
+.endc
+.end

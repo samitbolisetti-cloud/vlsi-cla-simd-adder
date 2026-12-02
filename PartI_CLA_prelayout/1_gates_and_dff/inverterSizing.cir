@@ -1,0 +1,36 @@
+** Wp sweep: find the pMOS width that balances the inverter (tpLH = tpHL, VM = VDD/2)
+** Wn fixed at 10λ; Wp swept 20λ .. 35λ. Load = identical inverter (FO1).
+
+.include TSMC_180nm.txt
+.include cells.sp
+.param SUPPLY = 1.8
+.global gnd vdd
+
+VDD vdd gnd {SUPPLY}
+VA A gnd DC 0 PULSE(0 1.8 0.5n 50p 50p 0.95n 2n)
+
+XDUT  A Y    INV
+XLOAD Y yb   INV
+
+.control
+** Wp values in units of λ (λ = 0.09 µm); Wn stays at 10λ
+echo
+echo "  Wp(lambda)   tpHL(s)        tpLH(s)        VM(V)"
+foreach wpl 20 21 22 23 24 25 26 27 28 30 32 35
+  let wp = $wpl * 0.09e-6
+  alterparam WP1 = $&wp
+  reset
+  tran 1p 2.5n
+  meas tran thl TRIG v(A) VAL=0.9 RISE=1 TARG v(Y) VAL=0.9 FALL=1
+  meas tran tlh TRIG v(A) VAL=0.9 FALL=1 TARG v(Y) VAL=0.9 RISE=1
+  set r_thl = "$&thl"
+  set r_tlh = "$&tlh"
+  dc VA 0 1.8 1m
+  let diff = v(Y) - v(A)
+  meas dc vmid WHEN diff=0
+  echo "  $wpl          $r_thl   $r_tlh   $&vmid"
+end
+echo
+echo "Pick the Wp where tpHL ~ tpLH (and VM ~ 0.9 V)."
+.endc
+.end

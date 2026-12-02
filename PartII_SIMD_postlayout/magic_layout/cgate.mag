@@ -1,0 +1,36 @@
+magic
+tech scmos
+timestamp 1796132453
+<< checkpaint >>
+rect -73 -67 133 197
+<< metal1 >>
+rect -6 121 66 127
+rect -6 0 66 6
+<< metal2 >>
+rect 8 49 28 54
+rect 23 33 28 49
+<< metal3 >>
+rect -4 56 1 61
+rect 43 49 48 54
+rect 56 33 61 38
+use and2  XAG
+timestamp 1796111328
+transform 1 0 24 0 1 0
+box -6 0 42 130
+use inv  XIM
+timestamp 1796111328
+transform 1 0 0 0 1 0
+box -6 0 18 130
+<< labels >>
+rlabel metal2 8 49 13 54 0 MODEB
+rlabel metal3 43 49 48 54 0 COUT0
+port 1 nsew
+rlabel metal3 -4 56 1 61 0 MODE
+port 2 nsew
+rlabel metal3 56 33 61 38 0 CIN1
+port 3 nsew
+rlabel metal1 -6 121 -2 127 0 VDD
+port 4 nsew
+rlabel metal1 -6 0 -2 6 0 GND
+port 5 nsew
+<< end >>

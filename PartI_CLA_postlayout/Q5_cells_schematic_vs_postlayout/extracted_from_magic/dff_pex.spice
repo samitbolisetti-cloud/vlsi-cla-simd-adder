@@ -1,0 +1,53 @@
+* SPICE3 file created from dff.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt dff D CLK Q VDD GND
+M1000 GND CLK a_31_16# Gnd CMOSN w=2.7u l=0.18u
++  ad=2.43p pd=14.4u as=1.458p ps=6.48u
+M1001 X D GND Gnd CMOSN w=0.9u l=0.18u
++  ad=0.405p pd=2.7u as=0p ps=0u
+M1002 a_55_36# Y GND Gnd CMOSN w=0.9u l=0.18u
++  ad=0.486p pd=2.88u as=0p ps=0u
+M1003 a_7_70# D VDD VDD CMOSP w=3.6u l=0.18u
++  ad=1.944p pd=8.28u as=4.05p ps=21.6u
+M1004 Q Z GND Gnd CMOSN w=0.9u l=0.18u
++  ad=0.405p pd=2.7u as=0p ps=0u
+M1005 Z Y VDD VDD CMOSP w=1.8u l=0.18u
++  ad=0.81p pd=4.5u as=0p ps=0u
+M1006 X CLK a_7_70# VDD CMOSP w=3.6u l=0.18u
++  ad=1.62p pd=8.1u as=0p ps=0u
+M1007 Z CLK a_55_36# Gnd CMOSN w=0.9u l=0.18u
++  ad=0.405p pd=2.7u as=0p ps=0u
+M1008 a_31_16# X Y Gnd CMOSN w=2.7u l=0.18u
++  ad=0p pd=0u as=1.215p ps=6.3u
+M1009 Q Z VDD VDD CMOSP w=1.8u l=0.18u
++  ad=0.81p pd=4.5u as=0p ps=0u
+M1010 VDD CLK Y VDD CMOSP w=1.8u l=0.18u
++  ad=0p pd=0u as=0.81p ps=4.5u
+C0 VDD CLK 0.62fF
+C1 X GND 0.10fF
+C2 VDD Q 0.25fF
+C3 Z Q 0.05fF
+C4 VDD Z 0.31fF
+C5 D CLK 0.02fF
+C6 Y GND 0.11fF
+C7 Y X 0.20fF
+C8 CLK GND 0.15fF
+C9 CLK X 0.06fF
+C10 D VDD 0.19fF
+C11 Q GND 0.10fF
+C12 Z GND 0.10fF
+C13 VDD X 0.06fF
+C14 Y CLK 0.10fF
+C15 VDD Y 0.31fF
+C16 Z Gnd 0.28fF
+C17 Y Gnd 0.31fF
+C18 X Gnd 0.26fF
+C19 GND Gnd 0.72fF
+C20 Q Gnd 0.14fF
+C21 D Gnd 0.20fF
+C22 CLK Gnd 0.09fF
+C23 VDD Gnd 0.54fF
+.ends
+

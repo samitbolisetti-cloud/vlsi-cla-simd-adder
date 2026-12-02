@@ -1,0 +1,6 @@
+*.vcd
+cla_sim
+simd_sim
+*.jou
+*.log
+.Xil/

@@ -1,0 +1,179 @@
+** Testbench 2/2: TSPC D flip-flop - setup time and hold time
+** 180 nm, VDD = 1.8 V, 50 ps edges, Q drives the spec's 20λ/10λ load inverter
+**
+** Method: the clock has a reference edge at 1 ns (sets the initial Q) and a TEST edge at 3 ns
+** (50% point TE = 3.025 ns).  Four flip-flops share the clock:
+**   XSU_R : D rises 0->1, TSU before TE    (setup, capturing a 1)
+**   XSU_F : D falls 1->0, TSU before TE    (setup, capturing a 0)
+**   XHO_R : D = 1 well before TE, falls back to 0 at TH after TE   (hold, keeping a 1)
+**   XHO_F : D = 0 well before TE, rises back to 1 at TH after TE   (hold, keeping a 0)
+** TSU and TH are swept; each run checks whether Q is correct just before the next edge (4.9 ns).
+**
+** Reported:
+**   setup time (failure)   : smallest TSU at which Q is still captured correctly
+**   setup time (10% tcq)   : smallest TSU at which clock-to-Q is within 10% of its nominal value
+**   hold time  (failure)   : smallest TH at which Q still keeps the correct value
+**   (negative values mean D may change that much AFTER / BEFORE the edge and still be fine)
+
+.include TSMC_180nm.txt
+.include cells.sp
+.param SUPPLY = 1.8
+.global gnd vdd
+
+.param TE  = 3.025n     $ 50% point of the test clock edge
+.param TSU = 300p       $ swept: D edge (50%) placed TSU before TE
+.param TH  = 200p       $ swept: D edge (50%) placed TH after TE
+
+VDD  vdd gnd {SUPPLY}
+VCLK CLK gnd PULSE(0 1.8 1n 50p 50p 0.95n 2n)
+
+** setup sources
+VDSR dsr gnd PWL(0 0    {TE-TSU-25p} 0    {TE-TSU+25p} 1.8)
+VDSF dsf gnd PWL(0 1.8  {TE-TSU-25p} 1.8  {TE-TSU+25p} 0)
+** hold sources (move to the value to be captured at 2 ns, then change back TH after TE)
+VDHR dhr gnd PWL(0 0    2n 0    2.05n 1.8  {TE+TH-25p} 1.8  {TE+TH+25p} 0)
+VDHF dhf gnd PWL(0 1.8  2n 1.8  2.05n 0    {TE+TH-25p} 0    {TE+TH+25p} 1.8)
+
+XSU_R dsr CLK qsr DFF
+XSU_F dsf CLK qsf DFF
+XHO_R dhr CLK qhr DFF
+XHO_F dhf CLK qhf DFF
+XL1 qsr qsrb INV
+XL2 qsf qsfb INV
+XL3 qhr qhrb INV
+XL4 qhf qhfb INV
+
+.control
+option noinit
+** ======================= SETUP SWEEP =======================
+echo
+echo "SETUP SWEEP   (TSU = D edge before CLK edge)"
+echo "  TSU      Q(D rise)  tcq_LH(s)      Q(D fall)  tcq_HL(s)"
+set r_fail = 0
+set f_fail = 0
+set r_10 = 0
+set f_10 = 0
+set first = 1
+foreach tsu 300p 295p 290p 285p 280p 275p 270p 265p 260p 255p 250p 245p 240p 235p 230p 225p 220p 215p 210p 205p 200p 195p 190p 185p 180p 175p 170p 165p 160p 155p 150p 145p 140p 135p 130p 125p 120p 115p 110p 105p 100p 95p 90p 85p 80p 75p 70p 65p 60p 55p 50p 45p 40p 35p 30p 25p 20p 15p 10p 5p 0p -5p -10p -15p -20p -25p -30p -35p -40p -45p -50p -55p -60p -65p -70p -75p -80p -85p -90p -95p -100p
+  alterparam TSU = $tsu
+  reset
+  tran 1p 5n
+  meas tran vr FIND v(qsr) AT=4.9n
+  meas tran vf FIND v(qsf) AT=4.9n
+  let okr = vr gt 0.9
+  let okf = vf lt 0.9
+  set sr = "FAIL"
+  set sf = "FAIL"
+  set tr_s = "-"
+  set tf_s = "-"
+  if okr
+    set sr = "ok"
+    meas tran tqr WHEN v(qsr)=0.9 TD=3n RISE=1
+    let tcqr = tqr - 3.025e-9
+    set tr_s = "$&tcqr"
+  end
+  if okf
+    set sf = "ok"
+    meas tran tqf WHEN v(qsf)=0.9 TD=3n FALL=1
+    let tcqf = tqf - 3.025e-9
+    set tf_s = "$&tcqf"
+  end
+  if $first eq 1
+    set tcqr_nom = "$&tcqr"
+    set tcqf_nom = "$&tcqf"
+    set first = 0
+  end
+  * --- failure criterion: last passing TSU before the first failure ---
+  if $r_fail eq 0
+    if okr
+      set su_r = $tsu
+    else
+      set r_fail = 1
+    end
+  end
+  if $f_fail eq 0
+    if okf
+      set su_f = $tsu
+    else
+      set f_fail = 1
+    end
+  end
+  * --- 10% clock-to-Q degradation criterion ---
+  if $r_10 eq 0
+    let lim = 1.1*$tcqr_nom
+    if okr
+      if tcqr le lim
+        set su10_r = $tsu
+      else
+        set r_10 = 1
+      end
+    else
+      set r_10 = 1
+    end
+  end
+  if $f_10 eq 0
+    let lim = 1.1*$tcqf_nom
+    if okf
+      if tcqf le lim
+        set su10_f = $tsu
+      else
+        set f_10 = 1
+      end
+    else
+      set f_10 = 1
+    end
+  end
+  echo "  $tsu    $sr         $tr_s     $sf         $tf_s"
+end
+
+** ======================= HOLD SWEEP =======================
+alterparam TSU = 300p
+echo
+echo "HOLD SWEEP   (TH = D change after CLK edge; negative = before the edge)"
+echo "  TH       Q keeps 1   Q keeps 0"
+set hr_fail = 0
+set hf_fail = 0
+foreach th 200p 195p 190p 185p 180p 175p 170p 165p 160p 155p 150p 145p 140p 135p 130p 125p 120p 115p 110p 105p 100p 95p 90p 85p 80p 75p 70p 65p 60p 55p 50p 45p 40p 35p 30p 25p 20p 15p 10p 5p 0p -5p -10p -15p -20p -25p -30p -35p -40p -45p -50p -55p -60p -65p -70p -75p -80p -85p -90p -95p -100p -105p -110p -115p -120p -125p -130p -135p -140p -145p -150p -155p -160p -165p -170p -175p -180p -185p -190p -195p -200p
+  alterparam TH = $th
+  reset
+  tran 1p 5n
+  meas tran vr FIND v(qhr) AT=4.9n
+  meas tran vf FIND v(qhf) AT=4.9n
+  let okr = vr gt 0.9
+  let okf = vf lt 0.9
+  set sr = "FAIL"
+  set sf = "FAIL"
+  if okr
+    set sr = "ok"
+  end
+  if okf
+    set sf = "ok"
+  end
+  if $hr_fail eq 0
+    if okr
+      set ho_r = $th
+    else
+      set hr_fail = 1
+    end
+  end
+  if $hf_fail eq 0
+    if okf
+      set ho_f = $th
+    else
+      set hf_fail = 1
+    end
+  end
+  echo "  $th     $sr          $sf"
+end
+
+** ======================= SUMMARY =======================
+echo
+echo "================ SUMMARY (sweep resolution 5 ps) ================"
+echo "nominal clock-to-Q (large setup):  tcq_LH = $tcqr_nom s,  tcq_HL = $tcqf_nom s"
+echo "setup time, failure criterion   :  D rise = $su_r,   D fall = $su_f"
+echo "setup time, 10% tcq criterion   :  D rise = $su10_r,   D fall = $su10_f"
+echo "hold time,  failure criterion   :  keep 1 = $ho_r,   keep 0 = $ho_f"
+echo "Use the LARGER value of each pair as the flip-flop's setup / hold time."
+echo "================================================================="
+.endc
+.end

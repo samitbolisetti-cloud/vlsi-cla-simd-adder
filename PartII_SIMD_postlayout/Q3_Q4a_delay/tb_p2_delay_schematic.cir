@@ -1,0 +1,273 @@
+** Part II Q3 + Q4(a): worst-case propagation delay, SIMD vs baseline, schematic.
+** 180 nm, VDD = 1.8 V. Every registered output drives the 20λ/10λ spec inverter.
+**
+** Spec vector of the handout: A = 0xFF, B = 0x00, Cin0 toggling 0 -> 1 -> 0.
+** Both 8-bit adders have input/output registers (same circuit as tb_p2_reg_*), so - exactly as in
+** Part I Q9 - the delay is measured INSIDE the circuit: from the 50 % point of the Cin0 register output
+** (rc0) to the 50 % point of every adder output (S0..S7, COUT0, COUT1) before the output registers.
+**   mode 0 (8-bit)     : Cin0 -> S7 is the delay asked for in Q4(a); tpd,max = slowest of all outputs
+**   mode 1 (dual 4-bit): the carry is blocked, the high nibble must NOT change (S7..S4 stay 1, COUT1 = 0);
+**                        tpd,max = slowest output of the low nibble (S0..S3, COUT0)
+** Clock 500 MHz; vectors change TCLK/4 before the edges; Cin0 is captured at edge 3 (rises) and edge 4 (falls).
+** Runtime: about 1 minute.
+
+.include TSMC_180nm.txt
+.include cells.sp
+.include simd_cells.sp
+.param TCLK = 2n
+.param MODE = 0
+.global gnd vdd
+
+VDD  vdd gnd 1.8
+VCLK clk gnd PULSE(0 1.8 {TCLK-25p} 50p 50p {TCLK/2-50p} {TCLK})
+VMODE mode gnd {MODE*1.8}
+* A = 0xFF from the start, B = 0x00, Cin0: 0 until edge 3, 1 at edge 3, 0 at edge 4
+VAH ahi gnd 1.8
+VBL blo gnd 0
+VCIN cin gnd PWL(0 0 {3*TCLK-TCLK/4-25p} 0 {3*TCLK-TCLK/4+25p} 1.8 {4*TCLK-TCLK/4-25p} 1.8 {4*TCLK-TCLK/4+25p} 0)
+
+** schematic registered circuits: the same 17 input DFFs + adder + 10 output DFFs as tb_p2_reg_*.cir
+.subckt REG8_SIMD a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin mode clk os0 os1 os2 os3 os4 os5 os6 os7 oc0 oc1
+XRA0 a0 clk ra0 DFF
+XRA1 a1 clk ra1 DFF
+XRA2 a2 clk ra2 DFF
+XRA3 a3 clk ra3 DFF
+XRA4 a4 clk ra4 DFF
+XRA5 a5 clk ra5 DFF
+XRA6 a6 clk ra6 DFF
+XRA7 a7 clk ra7 DFF
+XRB0 b0 clk rb0 DFF
+XRB1 b1 clk rb1 DFF
+XRB2 b2 clk rb2 DFF
+XRB3 b3 clk rb3 DFF
+XRB4 b4 clk rb4 DFF
+XRB5 b5 clk rb5 DFF
+XRB6 b6 clk rb6 DFF
+XRB7 b7 clk rb7 DFF
+XRC0 cin clk rc0 DFFX
+XADD ra0 ra1 ra2 ra3 ra4 ra5 ra6 ra7 rb0 rb1 rb2 rb3 rb4 rb5 rb6 rb7 rc0 mode s0 s1 s2 s3 s4 s5 s6 s7 c0 c1 ADD8_SIMD
+XOS0 s0 clk os0 DFF
+XOS1 s1 clk os1 DFF
+XOS2 s2 clk os2 DFF
+XOS3 s3 clk os3 DFF
+XOS4 s4 clk os4 DFF
+XOS5 s5 clk os5 DFF
+XOS6 s6 clk os6 DFF
+XOS7 s7 clk os7 DFF
+XOC0 c0 clk oc0 DFF
+XOC1 c1 clk oc1 DFF
+.ends REG8_SIMD
+
+.subckt REG8_BASE a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin clk os0 os1 os2 os3 os4 os5 os6 os7 oc0 oc1
+XRA0 a0 clk ra0 DFF
+XRA1 a1 clk ra1 DFF
+XRA2 a2 clk ra2 DFF
+XRA3 a3 clk ra3 DFF
+XRA4 a4 clk ra4 DFF
+XRA5 a5 clk ra5 DFF
+XRA6 a6 clk ra6 DFF
+XRA7 a7 clk ra7 DFF
+XRB0 b0 clk rb0 DFF
+XRB1 b1 clk rb1 DFF
+XRB2 b2 clk rb2 DFF
+XRB3 b3 clk rb3 DFF
+XRB4 b4 clk rb4 DFF
+XRB5 b5 clk rb5 DFF
+XRB6 b6 clk rb6 DFF
+XRB7 b7 clk rb7 DFF
+XRC0 cin clk rc0 DFFX
+XADD ra0 ra1 ra2 ra3 ra4 ra5 ra6 ra7 rb0 rb1 rb2 rb3 rb4 rb5 rb6 rb7 rc0 s0 s1 s2 s3 s4 s5 s6 s7 c0 c1 ADD8_BASE
+XOS0 s0 clk os0 DFF
+XOS1 s1 clk os1 DFF
+XOS2 s2 clk os2 DFF
+XOS3 s3 clk os3 DFF
+XOS4 s4 clk os4 DFF
+XOS5 s5 clk os5 DFF
+XOS6 s6 clk os6 DFF
+XOS7 s7 clk os7 DFF
+XOC0 c0 clk oc0 DFF
+XOC1 c1 clk oc1 DFF
+.ends REG8_BASE
+XS ahi ahi ahi ahi ahi ahi ahi ahi blo blo blo blo blo blo blo blo cin mode clk qs0 qs1 qs2 qs3 qs4 qs5 qs6 qs7 qsc0 qsc1 REG8_SIMD
+XB ahi ahi ahi ahi ahi ahi ahi ahi blo blo blo blo blo blo blo blo cin clk qb0 qb1 qb2 qb3 qb4 qb5 qb6 qb7 qbc0 qbc1 REG8_BASE
+
+** spec loads on all 20 registered outputs
+XL_qs0 qs0 qs0_b INV
+XL_qs1 qs1 qs1_b INV
+XL_qs2 qs2 qs2_b INV
+XL_qs3 qs3 qs3_b INV
+XL_qs4 qs4 qs4_b INV
+XL_qs5 qs5 qs5_b INV
+XL_qs6 qs6 qs6_b INV
+XL_qs7 qs7 qs7_b INV
+XL_qb0 qb0 qb0_b INV
+XL_qb1 qb1 qb1_b INV
+XL_qb2 qb2 qb2_b INV
+XL_qb3 qb3 qb3_b INV
+XL_qb4 qb4 qb4_b INV
+XL_qb5 qb5 qb5_b INV
+XL_qb6 qb6 qb6_b INV
+XL_qb7 qb7 qb7_b INV
+XL_qsc0 qsc0 qsc0_b INV
+XL_qsc1 qsc1 qsc1_b INV
+XL_qbc0 qbc0 qbc0_b INV
+XL_qbc1 qbc1 qbc1_b INV
+
+.control
+set hcopypscolor = 1
+set color0 = white
+set color1 = black
+option noinit
+let tr0 = 6e-9
+let tf0 = 8e-9
+
+** ---------------- mode 0 : 8-bit addition (SIMD and baseline) ----------------
+alterparam MODE = 0
+reset
+tran 1p 10.5n
+echo
+echo "================ MODE 0 (8-bit): rc0 -> each adder output ================"
+echo "   rc0 rises (Cin0 0->1): S fall 1->0, COUT rise    |  rc0 falls: S rise, COUT fall"
+meas tran simd_r_s0 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s0) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s0 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s0) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s1 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s1) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s1 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s1) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s2 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s2) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s2 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s2) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s3 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s3) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s3 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s3) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s4 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s4) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s4 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s4) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s5 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s5) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s5 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s5) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s6 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s6) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s6 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s6) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_s7 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s7) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd_f_s7 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s7) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd_r_c0 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.c0) VAL=0.9 TD=$&tr0 RISE=1
+meas tran simd_f_c0 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.c0) VAL=0.9 TD=$&tf0 FALL=1
+meas tran simd_r_c1 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.c1) VAL=0.9 TD=$&tr0 RISE=1
+meas tran simd_f_c1 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.c1) VAL=0.9 TD=$&tf0 FALL=1
+let simd_m0_max = 0
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s0) + simd_r_s0*(simd_r_s0 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s0) + simd_f_s0*(simd_f_s0 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s1) + simd_r_s1*(simd_r_s1 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s1) + simd_f_s1*(simd_f_s1 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s2) + simd_r_s2*(simd_r_s2 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s2) + simd_f_s2*(simd_f_s2 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s3) + simd_r_s3*(simd_r_s3 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s3) + simd_f_s3*(simd_f_s3 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s4) + simd_r_s4*(simd_r_s4 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s4) + simd_f_s4*(simd_f_s4 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s5) + simd_r_s5*(simd_r_s5 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s5) + simd_f_s5*(simd_f_s5 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s6) + simd_r_s6*(simd_r_s6 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s6) + simd_f_s6*(simd_f_s6 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_s7) + simd_r_s7*(simd_r_s7 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_s7) + simd_f_s7*(simd_f_s7 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_c0) + simd_r_c0*(simd_r_c0 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_c0) + simd_f_c0*(simd_f_c0 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_r_c1) + simd_r_c1*(simd_r_c1 gt simd_m0_max)
+let simd_m0_max = simd_m0_max*(simd_m0_max ge simd_f_c1) + simd_f_c1*(simd_f_c1 gt simd_m0_max)
+let simd_s7 = simd_r_s7*(simd_r_s7 ge simd_f_s7) + simd_f_s7*(simd_f_s7 gt simd_r_s7)
+set s_simd_m0_max = "$&simd_m0_max"
+set s_simd_s7 = "$&simd_s7"
+echo "  simd:"
+print simd_r_s0 simd_f_s0 simd_r_s1 simd_f_s1 simd_r_s2 simd_f_s2 simd_r_s3 simd_f_s3 simd_r_s4 simd_f_s4 simd_r_s5 simd_f_s5 simd_r_s6 simd_f_s6 simd_r_s7 simd_f_s7 simd_r_c0 simd_f_c0 simd_r_c1 simd_f_c1
+meas tran base_r_s0 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s0) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s0 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s0) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s1 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s1) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s1 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s1) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s2 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s2) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s2 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s2) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s3 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s3) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s3 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s3) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s4 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s4) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s4 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s4) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s5 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s5) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s5 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s5) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s6 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s6) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s6 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s6) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_s7 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.s7) VAL=0.9 TD=$&tr0 FALL=1
+meas tran base_f_s7 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.s7) VAL=0.9 TD=$&tf0 RISE=1
+meas tran base_r_c0 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.c0) VAL=0.9 TD=$&tr0 RISE=1
+meas tran base_f_c0 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.c0) VAL=0.9 TD=$&tf0 FALL=1
+meas tran base_r_c1 TRIG v(xb.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xb.c1) VAL=0.9 TD=$&tr0 RISE=1
+meas tran base_f_c1 TRIG v(xb.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xb.c1) VAL=0.9 TD=$&tf0 FALL=1
+let base_max = 0
+let base_max = base_max*(base_max ge base_r_s0) + base_r_s0*(base_r_s0 gt base_max)
+let base_max = base_max*(base_max ge base_f_s0) + base_f_s0*(base_f_s0 gt base_max)
+let base_max = base_max*(base_max ge base_r_s1) + base_r_s1*(base_r_s1 gt base_max)
+let base_max = base_max*(base_max ge base_f_s1) + base_f_s1*(base_f_s1 gt base_max)
+let base_max = base_max*(base_max ge base_r_s2) + base_r_s2*(base_r_s2 gt base_max)
+let base_max = base_max*(base_max ge base_f_s2) + base_f_s2*(base_f_s2 gt base_max)
+let base_max = base_max*(base_max ge base_r_s3) + base_r_s3*(base_r_s3 gt base_max)
+let base_max = base_max*(base_max ge base_f_s3) + base_f_s3*(base_f_s3 gt base_max)
+let base_max = base_max*(base_max ge base_r_s4) + base_r_s4*(base_r_s4 gt base_max)
+let base_max = base_max*(base_max ge base_f_s4) + base_f_s4*(base_f_s4 gt base_max)
+let base_max = base_max*(base_max ge base_r_s5) + base_r_s5*(base_r_s5 gt base_max)
+let base_max = base_max*(base_max ge base_f_s5) + base_f_s5*(base_f_s5 gt base_max)
+let base_max = base_max*(base_max ge base_r_s6) + base_r_s6*(base_r_s6 gt base_max)
+let base_max = base_max*(base_max ge base_f_s6) + base_f_s6*(base_f_s6 gt base_max)
+let base_max = base_max*(base_max ge base_r_s7) + base_r_s7*(base_r_s7 gt base_max)
+let base_max = base_max*(base_max ge base_f_s7) + base_f_s7*(base_f_s7 gt base_max)
+let base_max = base_max*(base_max ge base_r_c0) + base_r_c0*(base_r_c0 gt base_max)
+let base_max = base_max*(base_max ge base_f_c0) + base_f_c0*(base_f_c0 gt base_max)
+let base_max = base_max*(base_max ge base_r_c1) + base_r_c1*(base_r_c1 gt base_max)
+let base_max = base_max*(base_max ge base_f_c1) + base_f_c1*(base_f_c1 gt base_max)
+let base_s7 = base_r_s7*(base_r_s7 ge base_f_s7) + base_f_s7*(base_f_s7 gt base_r_s7)
+set s_base_max = "$&base_max"
+set s_base_s7 = "$&base_s7"
+echo "  base:"
+print base_r_s0 base_f_s0 base_r_s1 base_f_s1 base_r_s2 base_f_s2 base_r_s3 base_f_s3 base_r_s4 base_f_s4 base_r_s5 base_f_s5 base_r_s6 base_f_s6 base_r_s7 base_f_s7 base_r_c0 base_f_c0 base_r_c1 base_f_c1
+set curplottitle = "Samit-Bolisetti-2025102098-PartII-Q3-schematic-mode0-Cin0-to-S7"
+plot v(clk)+8 v(xs.rc0)+6 v(xs.s7)+4 v(xb.s7)+2 v(xs.c1)
+hardcopy fig_p2_schematic_mode0_delay.eps v(clk)+8 v(xs.rc0)+6 v(xs.s7)+4 v(xb.s7)+2 v(xs.c1)
+
+** ---------------- mode 1 : dual 4-bit (SIMD only) ----------------
+alterparam MODE = 1
+reset
+tran 1p 10.5n
+echo
+echo "================ MODE 1 (dual 4-bit, SIMD): low nibble only, high nibble must stay ================"
+meas tran simd1_r_s0 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s0) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd1_f_s0 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s0) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd1_r_s1 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s1) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd1_f_s1 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s1) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd1_r_s2 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s2) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd1_f_s2 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s2) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd1_r_s3 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.s3) VAL=0.9 TD=$&tr0 FALL=1
+meas tran simd1_f_s3 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.s3) VAL=0.9 TD=$&tf0 RISE=1
+meas tran simd1_r_c0 TRIG v(xs.rc0) VAL=0.9 TD=$&tr0 RISE=1 TARG v(xs.c0) VAL=0.9 TD=$&tr0 RISE=1
+meas tran simd1_f_c0 TRIG v(xs.rc0) VAL=0.9 TD=$&tf0 FALL=1 TARG v(xs.c0) VAL=0.9 TD=$&tf0 FALL=1
+let simd_m1_max = 0
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_r_s0) + simd1_r_s0*(simd1_r_s0 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_f_s0) + simd1_f_s0*(simd1_f_s0 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_r_s1) + simd1_r_s1*(simd1_r_s1 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_f_s1) + simd1_f_s1*(simd1_f_s1 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_r_s2) + simd1_r_s2*(simd1_r_s2 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_f_s2) + simd1_f_s2*(simd1_f_s2 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_r_s3) + simd1_r_s3*(simd1_r_s3 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_f_s3) + simd1_f_s3*(simd1_f_s3 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_r_c0) + simd1_r_c0*(simd1_r_c0 gt simd_m1_max)
+let simd_m1_max = simd_m1_max*(simd_m1_max ge simd1_f_c0) + simd1_f_c0*(simd1_f_c0 gt simd_m1_max)
+meas tran s7min MIN v(xs.s7) FROM=5e-9 TO=10e-9
+meas tran c1max MAX v(xs.c1) FROM=5e-9 TO=10e-9
+print simd1_r_s0 simd1_f_s0 simd1_r_s1 simd1_f_s1 simd1_r_s2 simd1_f_s2 simd1_r_s3 simd1_f_s3 simd1_r_c0 simd1_f_c0 s7min c1max
+set curplottitle = "Samit-Bolisetti-2025102098-PartII-Q3-schematic-mode1-high-nibble-isolated"
+plot v(clk)+8 v(xs.rc0)+6 v(xs.s3)+4 v(xs.s7)+2 v(xs.c1)
+hardcopy fig_p2_schematic_mode1_delay.eps v(clk)+8 v(xs.rc0)+6 v(xs.s3)+4 v(xs.s7)+2 v(xs.c1)
+
+echo
+echo "======================= Q3 / Q4(a) SUMMARY (schematic) ======================="
+echo "worst-case tpd (slowest output), SIMD mode 0      = $s_simd_m0_max s"
+echo "worst-case tpd (slowest output), SIMD mode 1      = $&simd_m1_max s   (high nibble held: min S7 = $&s7min V, max COUT1 = $&c1max V)"
+echo "worst-case tpd (slowest output), baseline         = $s_base_max s"
+echo "Q4(a) Cin0 -> S7, baseline  (max of rise/fall)    = $s_base_s7 s"
+echo "Q4(a) Cin0 -> S7, SIMD mode 0 (max of rise/fall)  = $s_simd_s7 s"
+let dpen = $s_simd_s7 - $s_base_s7
+let dpct = 100*dpen/$s_base_s7
+echo "delay penalty = $&dpen s  =  $&dpct %"
+echo "=============================================================================="
+.endc
+.end

@@ -1,0 +1,42 @@
+** Part II Q2: carry-gating cell CGATE - schematic (simd_cells.sp) vs post-layout (extracted from cgate.mag)
+** CIN1 = COUT0 . (not MODE).  Both cells get the same inputs; each output drives a 20λ/10λ inverter.
+**   MODE = 0 : COUT0 toggles -> CIN1 follows (8-bit mode, carry passes)      - measures tp COUT0 -> CIN1
+**   MODE = 1 : COUT0 toggles -> CIN1 must stay 0 (dual 4-bit mode, blocked)
+.include TSMC_180nm.txt
+.include cells.sp
+.include simd_cells.sp
+.include cgate_postlayout.sp
+.global gnd vdd
+VDD vdd gnd 1.8
+* MODE: 0 for 0..4 ns, 1 for 4..8 ns ;  COUT0: pulses every 2 ns
+VM mode gnd PWL(0 0 4n 0 4.05n 1.8)
+VC cout0 gnd PULSE(0 1.8 0.5n 50p 50p 0.95n 2n)
+XSCH cout0 mode cin1_sch CGATE
+XPL  cout0 mode cin1_pl  CGATE_PL
+XL1 cin1_sch y1 INV
+XL2 cin1_pl  y2 INV
+.control
+set hcopypscolor = 1
+set color0 = white
+set color1 = black
+tran 1p 8n
+meas tran sch_lh TRIG v(cout0) VAL=0.9 RISE=1 TARG v(cin1_sch) VAL=0.9 RISE=1
+meas tran sch_hl TRIG v(cout0) VAL=0.9 FALL=1 TARG v(cin1_sch) VAL=0.9 FALL=1
+meas tran pl_lh  TRIG v(cout0) VAL=0.9 RISE=1 TARG v(cin1_pl)  VAL=0.9 RISE=1
+meas tran pl_hl  TRIG v(cout0) VAL=0.9 FALL=1 TARG v(cin1_pl)  VAL=0.9 FALL=1
+meas tran sch_blk MAX v(cin1_sch) FROM=4.5n TO=8n
+meas tran pl_blk  MAX v(cin1_pl)  FROM=4.5n TO=8n
+let sch_tp = (sch_lh + sch_hl)/2
+let pl_tp  = (pl_lh + pl_hl)/2
+echo
+echo "================ CGATE: schematic vs post-layout ================"
+echo "  mode 0, COUT0 -> CIN1   tpLH      tpHL      tp(avg)"
+echo "  schematic             $&sch_lh  $&sch_hl  $&sch_tp"
+echo "  post-layout           $&pl_lh  $&pl_hl  $&pl_tp"
+echo "  mode 1, highest CIN1 voltage while COUT0 toggles: schematic $&sch_blk V, post-layout $&pl_blk V (must be ~0)"
+echo "================================================================="
+set curplottitle = "Samit-Bolisetti-2025102098-PartII-Q2-CGATE-schematic-vs-postlayout"
+plot v(mode)+6 v(cout0)+4 v(cin1_sch)+2 v(cin1_pl)
+hardcopy fig_p2_cgate_compare.eps v(mode)+6 v(cout0)+4 v(cin1_sch)+2 v(cin1_pl)
+.endc
+.end
